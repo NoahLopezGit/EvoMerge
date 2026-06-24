@@ -28,6 +28,7 @@ class Player():
         self.energy = energy
         self.location = (0,0)
         self.alive = False
+        self.age = 0
 
     def spawn(self, location):
         self.location = location
@@ -45,12 +46,15 @@ class Player():
     def add_energy(self, amount):
         self.energy += amount
 
+    def increase_age(self, amount=1):
+        self.age += amount
+
     def set_location(self, location):
         self.location = location 
 
 class World():
     def __init__(
-            self, world_id, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, num_players=5, starting_energy=40, tick_rate_hz=10
+            self, world_id, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, num_players=5, starting_energy=100, tick_rate_hz=10
         ):
         self.world_id = world_id
 
@@ -76,10 +80,12 @@ class World():
         self.next_player_idx = 100
 
         # world management
+        self.tick_counter = 0
         self.running = False
+        self.lobby_age = 0
         self.lobby_ready = False
         self.action_queue = Queue()
-        self.map = np.zeros((size,size))
+        self._init_map()
         self.game_history = []
 
         # misc
@@ -89,7 +95,8 @@ class World():
         Thread(target=self.update_world_loop, daemon=True).start()
         
     def _init_map(self, size=100):
-        self.map = np.zeros((size,size))
+        self.map = np.ones((size+20,size+20)) # adding walls to edges so vision size doesn't change at edge
+        self.map[10:size+9,10:size+9] = 0
 
     def _get_wall_direction(self, prev_direction = None, change_chance = 0.25):
             directions = [
@@ -120,8 +127,8 @@ class World():
                 print("Error placing more walls")
                 break
 
-            x = random.randint(0,self.size-1)
-            y = random.randint(0,self.size-1)
+            x = random.randint(10,self.size+9) # adjusting for 10 walls at edges
+            y = random.randint(10,self.size+9)
             if self.is_empty(self.map[x][y]):
                 self.map[x][y] = 1
                 seed_walls.append((x,y))
@@ -141,9 +148,9 @@ class World():
                 )
                 x += direction[0]
                 y += direction[1]
-                if x < 0 or x > self.size-1:
+                if x < 10 or x > self.size+9: # adjusting for 10 walls at edges
                     break
-                elif y < 0 or y > self.size-1:
+                elif y < 10 or y > self.size+9:
                     break
                 if self.is_empty(self.map[x][y]):
                     self.map[x][y] = 1
@@ -158,8 +165,8 @@ class World():
                 print("Error placing more energy")
                 break
 
-            x = random.randint(0,self.size-1)
-            y = random.randint(0,self.size-1)
+            x = random.randint(10,self.size+9) # adjusting for 10 walls at edges
+            y = random.randint(10,self.size+9)
             if self.is_empty(self.map[x][y]):
                 self.map[x][y] = 2
                 count += 1
@@ -174,8 +181,8 @@ class World():
                 print("Error placing more players")
                 break
 
-            x = random.randint(0,self.size-1)
-            y = random.randint(0,self.size-1)
+            x = random.randint(10,self.size+9) # adjusting for 10 walls at edges
+            y = random.randint(10,self.size+9)
             if self.is_empty(self.map[x][y]):
                 player.spawn((x,y))
                 self.map[x][y] = player.player_idx
@@ -258,7 +265,7 @@ class World():
             return False
 
         if self.is_energy(target):
-            player.add_energy(20)
+            player.add_energy(50)
 
         self.map[x_prev][y_prev] = 0
         self.map[x_new][y_new] = player.player_idx
@@ -269,21 +276,32 @@ class World():
 
     def get_player_interface(self, player_id: str):
         radius = 5
-        if not self.running:
+
+        if player_id not in self.players.keys():
             return {
                 "game_state":"not running",
+                "age": 0,
                 "energy": 0,
                 "location": (0,0),
                 "vision": np.zeros((radius*2,radius*2)).tolist()
             }
 
         player = self.players[player_id]
+        if not self.running:
+            return {
+                "game_state":"not running",
+                "age": player.age,
+                "energy": 0,
+                "location": (0,0),
+                "vision": np.zeros((radius*2,radius*2)).tolist()
+            }
 
         # get square of radius around player
         x, y = player.location
         vision = self.map[x-radius:x+radius,y-radius:y+radius]
         player_interface = {
             "game_state":"running",
+            "age": player.age,
             "energy": player.energy,
             "location": player.location,
             "vision": vision.tolist()
@@ -296,10 +314,12 @@ class World():
         np.save(f"games/{self.world_id}_{timestamp}", self.game_history)
 
         # reset world
+        self.tick_counter = 0
         self.lobby_ready = False
+        self.lobby_age = 0
         self.running = False
         self.game_history = []
-        self.map = np.zeros((self.size,self.size))
+        self._init_map()
         self.players = {}
         self.next_player_idx = 100
         self.action_queue = Queue()
@@ -338,6 +358,10 @@ class World():
         while True:
             time.sleep(1/self.tick_rate_hz)
             if not self.lobby_ready:
+                if len(self.players) > 0: # TODO needs to be a better way to do this
+                    self.lobby_age += 1/self.tick_rate_hz
+                    if self.lobby_age > 5:
+                        self.lobby_ready=True
                 continue
             
             if not self.running:
@@ -369,7 +393,15 @@ class World():
                             self.handle_action(action)
                             players_moved[action.player_id] = True
 
+            # increase age of alive players and decrease energy
+            if self.tick_counter % 10 == 0: # every 10 ticks
+                for player in self.players.values():
+                    if player.alive:
+                        player.increase_age(1)
+                        player.spend_energy(1)
+
             self.game_history.append(self.map.copy())
+            self.tick_counter += 1
 
 worlds = {}
 for _ in range(10):

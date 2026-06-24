@@ -1,4 +1,6 @@
 import requests
+import numpy as np
+import time
 
 class PlayerClient():
     def __init__(self, name):
@@ -35,6 +37,26 @@ class PlayerClient():
         return response.json()
     
     def get_player_interface(self):
+        """
+        Returns the following
+            {
+            'game_state': 'running',
+            'age': 26,
+            'energy': 29,
+            'location': [69, 48],
+            'vision': [
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 109.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]
+            }
+        """
         response = self.session.get(
             self.base_url + "/get_player_state",
             params={
@@ -45,6 +67,45 @@ class PlayerClient():
         )
         return response.json()
 
+    def get_player_vector(self, player_interface):
+        vision_arr = np.array(player_interface["vision"])
+        vision_arr_flat = vision_arr.reshape(vision_arr.size)
+        player_arr = np.array(
+            [player_interface["age"]] + \
+            [player_interface["energy"]] + \
+            player_interface["location"]
+        )
+        game_vector = np.concatenate((vision_arr_flat, player_arr), axis=0)
+        return game_vector
+    
+    def schema_good(self, player_interface):
+        if not all([key in player_interface.keys() for key in ["age","energy","location","vision"]]): # key check
+            return False
+        
+        if not type(player_interface["age"])==int: # age check
+            return False
+        
+        if not type(player_interface["energy"])==int: # energy check
+            return False
+        
+        if not type(player_interface["location"])==list: #location check
+            return False
+        
+        if not len(player_interface["location"])==2: # location length check
+            return False
+        
+        if not type(player_interface["vision"])==list: # vision check
+            return False
+        
+        if not len(player_interface["vision"])==10: # vision dim 1 check
+            return False
+        
+        if not len(player_interface["vision"][0])==10: # vision dim 2 check
+            return False
+        
+        return True
+                
+    
 if __name__=="__main__":
     player = PlayerClient("ROB")
     print(player.world_id, player.player_id)

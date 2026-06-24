@@ -27,6 +27,25 @@ Game Screenshot
 
 # Notes
 ---
+20260623
+
+Got NN hooked up to the game. Now need to implement the training for this.
+Typically you run through a game and then train on the game history. I can try to set this up for one game...
+
+Alright, i've implemented a basic training loop in neural_player.py
+Not sure if the training actually works though... will let this run overnight to see.
+Need to do a lot of game engine clean up and refactor to allow more seamless multiplayer
+
+---
+20260621
+
+Trying to figure out how to implement a neat or traditional neural solver with this game. Need to think about how to handle the game ending and training loop.
+Verified a neural model implementation, but with no training and game ending/starting handling (just hooked up a random init network and had it make moves in game).
+
+Created PlayerClient to make hooking up models easier. Not sure if that is beneficial...
+Need to figure out how to start games with not all players?
+
+---
 20260620
 
 Adding some comments from ChatGPT on this repo

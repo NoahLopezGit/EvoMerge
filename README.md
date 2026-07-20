@@ -22,10 +22,35 @@ Game Screenshot
   - [x] UUIDs for worlds and players
 - [ ] Multiplayer
   - [x] lobbies
+- [ ] Spectator
+  - [ ] see from website
+  - [ ] Select different games
 - [ ] Performance verification? Need requirements
 - [ ] Basic evolutionary algorithm playing game
 
 # Notes
+---
+20260719
+
+Training NN had some issues. Game ending/starting seemed to be bugged (sometimes giving 0 and then double reward on the next one)
+Want to overhaul the game handling with lobbies.
+
+Splitting classes out into their own files to prep for server upgrades. Running a check on the gamer spectate and players again to see if that broke anything... mostly working, there seems to be a bug where one player will have 100 energy and never lose it, causing the game to never end. Not sure if that was already existing though...
+![alt text](image.png)
+
+Also spectator needs to be able to select different games.
+
+Seems like there is a big where the first player has no age and 100 energy. But is not order dependent, it's just some players get it.
+Returning game state running so player is registered?
+0 age means they are never updated by the game state. What is the init process?
+There is a player alive filter on updates, are they dead somehow?
+Get player interface doesn't check if they are dead or give feedback on that.
+They are in fact making it into the game dead. They are added dead, init makes them alive, why are some being skipped? In the init function if player isn't placed then they will not be initialized (10 tries). Need to make this smarter. Keep a list of empty spaces (alteast for initialization) and randomly select from that list instead of randomly selecting. I think it might be getting worse because of the map borders adding a lot of spaces where the player can't spawn.
+
+Ok that was the issue, fixed now.
+Next goal is to detangle the world start/stop handling from the world engine...
+
+
 ---
 20260623
 
@@ -34,7 +59,16 @@ Typically you run through a game and then train on the game history. I can try t
 
 Alright, i've implemented a basic training loop in neural_player.py
 Not sure if the training actually works though... will let this run overnight to see.
-Need to do a lot of game engine clean up and refactor to allow more seamless multiplayer
+Need to do a lot of game engine clean up and refactor to allow more seamless multiplayer.
+Looking at the game logs there still seems to be some glitches. not sure if world engine side or training side.
+
+Still an issue where some games will be 0 reward then next one double
+```
+Player Test, queued in world: 4e473410-b41f-42de-a896-815a246c155a
+Episode 17, reward=0, epsilon=0.914
+Player Test, queued in world: 4e473410-b41f-42de-a896-815a246c155a
+Episode 18, reward=1085, epsilon=0.909
+```
 
 ---
 20260621

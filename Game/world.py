@@ -4,55 +4,16 @@ import matplotlib.pyplot as plt
 import time
 from queue import Queue
 from threading import Thread
-from fastapi import FastAPI
-import uvicorn
-from pydantic import BaseModel
-from typing import Optional
 import datetime
 from uuid import uuid4
 
-class Action(BaseModel):
-    world_id: str
-    player_id : str
-    action_type : str
-    direction : Optional[str] = None
-
-class SignUpRequest(BaseModel):
-    name: str
-
-class Player():
-    def __init__(self, name, player_id, player_idx, energy):
-        self.player_id = player_id
-        self.player_idx = player_idx
-        self.name = name
-        self.energy = energy
-        self.location = (0,0)
-        self.alive = False
-        self.age = 0
-
-    def spawn(self, location):
-        self.location = location
-        self.alive = True
-
-    def can_act(self):
-        return self.alive and self.energy > 0
-
-    def spend_energy(self, amount=1):
-        self.energy -= amount
-        if self.energy <= 0:
-            self.energy = 0
-            self.alive = False
-
-    def add_energy(self, amount):
-        self.energy += amount
-
-    def increase_age(self, amount=1):
-        self.age += amount
-
-    def set_location(self, location):
-        self.location = location 
+from player import Player
+from schemas import Action
 
 class World():
+    """
+    Handle world engine calculations when prompted by the game server. Should not return directly to the client.
+    """
     def __init__(
             self, world_id, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, num_players=5, starting_energy=100, tick_rate_hz=10
         ):
@@ -175,20 +136,17 @@ class World():
                 tries += 1
 
     def _init_players(self):
-        tries = 0
-        for player in self.players.values():
-            if tries > 10:
-                print("Error placing more players")
-                break
+        zero_indices = np.argwhere(self.map == 0)
+        if len(zero_indices) < len(self.players):
+            print("Not enough spaces for players")
 
-            x = random.randint(10,self.size+9) # adjusting for 10 walls at edges
-            y = random.randint(10,self.size+9)
-            if self.is_empty(self.map[x][y]):
-                player.spawn((x,y))
-                self.map[x][y] = player.player_idx
-                tries = 0
-            else:
-                tries += 1
+        for player in self.players.values():
+            zero_indices = np.argwhere(self.map == 0)
+            x, y = zero_indices[np.random.randint(len(zero_indices))]
+            x = int(x)
+            y = int(y)
+            player.spawn((x,y))
+            self.map[x][y] = player.player_idx
 
     def _get_rgb_map(self):
         rgb_map = np.zeros((self.size,self.size,3), dtype=int)
@@ -301,6 +259,7 @@ class World():
         vision = self.map[x-radius:x+radius,y-radius:y+radius]
         player_interface = {
             "game_state":"running",
+            "player_status": "Alive" if player.alive else "Dead",
             "age": player.age,
             "energy": player.energy,
             "location": player.location,
@@ -311,7 +270,7 @@ class World():
     def end_game(self):
         # save game
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        np.save(f"games/{self.world_id}_{timestamp}", self.game_history)
+        np.save(f"game_history/{self.world_id}_{timestamp}", self.game_history)
 
         # reset world
         self.tick_counter = 0
@@ -402,49 +361,3 @@ class World():
 
             self.game_history.append(self.map.copy())
             self.tick_counter += 1
-
-worlds = {}
-for _ in range(10):
-    world_id = str(uuid4())
-    worlds[world_id] = World(world_id)
-
-app = FastAPI()
-
-@app.get("/")
-def read_root():
-    return {"Hello": "World"}
-
-@app.get("/get_worlds")
-def get_worlds():
-    world_info_list = {}
-    for world_id, world in worlds.items():
-        world_info_list[world_id] = {
-            "world_id": world.world_id,
-            "status": "Running" if world.running else "Stopped",
-            "players": len(world.players)
-        }
-    return world_info_list
-
-@app.get("/get_world_state") # have to include queyr params like so, GET /get_world_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73
-def get_world_state(world_id: str):
-    return {"world_state": worlds[world_id].get_world_state()}
-
-@app.get("/get_player_state") # have to include query params like so, GET /get_player_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73&player_id=a27a54bd-52cc-4041-9aca-b04fe5ea932f
-def get_player_state(world_id: str, player_id: str):
-    return worlds[world_id].get_player_interface(player_id)
-
-@app.post("/queue_action")
-def queue_action(action: Action):
-    action_successful = worlds[action.world_id].queue_action(action)
-    return {"status":"success" if action_successful else "failure"}
-
-@app.post("/queue_game")
-def queue_game(sign_up_request: SignUpRequest):
-    for world in worlds.values():
-        if not world.running:
-            player_id = world.add_player(sign_up_request)
-            return {"status":"success", "world_id": world.world_id, "player_id": player_id}
-    return {"status":"failed", "msg":"could not join world"}
-
-if __name__=="__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)

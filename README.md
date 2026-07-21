@@ -30,6 +30,12 @@ Game Screenshot
 
 # Notes
 ---
+20260720
+
+Resuming work on lobbies.
+
+
+---
 20260719
 
 Training NN had some issues. Game ending/starting seemed to be bugged (sometimes giving 0 and then double reward on the next one)
@@ -49,6 +55,21 @@ They are in fact making it into the game dead. They are added dead, init makes t
 
 Ok that was the issue, fixed now.
 Next goal is to detangle the world start/stop handling from the world engine...
+
+Working through all the new lobby/engine related bugs with random players.
+For some reason the player every goes up from 99 from 97
+Seems timing based. After a certain number of ticks?
+Alright, the issue was ? 
+
+Everything seems to be working now after running the program again... also updated random player example to multithread span in a number of instances that end when the game is over.
+
+Still need to handle databasing and lobby cleanup (right now game over lobbies aren't deleted).
+
+Validating the spectator client really quick bc forgot.
+
+BUG: last player seems to not move at all?
+
+There is a race condition where the second player queued can get added to a new lobby before the first is created. I think this is probably fine/doesn't need to be fixed for now.
 
 
 ---

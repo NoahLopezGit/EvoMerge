@@ -9,8 +9,8 @@ class PlayerClient():
         self.directions = ["up", "down", "left", "right"]
 
         self.session = requests.Session()
-        self.world_id, self.player_id = self.queue()
-        print(f"Player {self.name}, queued in world: {self.world_id}")
+        self.lobby_id, self.player_id = self.queue()
+        print(f"Player {self.name}, queued in world: {self.lobby_id}")
     
     def queue(self):
         response = self.session.post(
@@ -19,15 +19,15 @@ class PlayerClient():
             timeout=5,
         )
         response_json = response.json()
-        world_id = response_json["world_id"]
+        lobby_id = response_json["lobby_id"]
         player_id = response_json["player_id"]
-        return world_id, player_id
+        return lobby_id, player_id
 
     def move(self, direction:str):
         response = self.session.post(
             self.base_url + "/queue_action",
             json={
-                "world_id": self.world_id,
+                "lobby_id": self.lobby_id,
                 "player_id": self.player_id,
                 "action_type": "move",
                 "direction": direction,
@@ -60,7 +60,7 @@ class PlayerClient():
         response = self.session.get(
             self.base_url + "/get_player_state",
             params={
-                "world_id": self.world_id,
+                "lobby_id": self.lobby_id,
                 "player_id": self.player_id,
             },
             timeout=5,
@@ -108,4 +108,4 @@ class PlayerClient():
     
 if __name__=="__main__":
     player = PlayerClient("ROB")
-    print(player.world_id, player.player_id)
+    print(player.lobby_id, player.player_id)

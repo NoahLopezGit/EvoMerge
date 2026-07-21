@@ -1,11 +1,10 @@
-import numpy as np
 import random
-import matplotlib.pyplot as plt
 import time
+import numpy as np
+import matplotlib.pyplot as plt
 from queue import Queue
 from threading import Thread
 import datetime
-from uuid import uuid4
 
 from player import Player
 from schemas import Action
@@ -15,7 +14,7 @@ class World():
     Handle world engine calculations when prompted by the game server. Should not return directly to the client.
     """
     def __init__(
-            self, world_id, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, num_players=5, starting_energy=100, tick_rate_hz=10
+            self, world_id, players, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, starting_energy=100, tick_rate_hz=10
         ):
         self.world_id = world_id
 
@@ -24,7 +23,6 @@ class World():
         self.num_seed_walls=num_seed_walls
         self.max_wall_length=max_wall_length
         self.num_energy=num_energy
-        self.num_players=num_players
         self.starting_energy=starting_energy
         self.tick_rate_hz=tick_rate_hz
 
@@ -36,17 +34,17 @@ class World():
             "right":[0,1]
         }
 
-        # players
-        self.players = {}
-        self.next_player_idx = 100
-
         # world management
         self.tick_counter = 0
         self.running = False
+        self.game_over = False
         self.lobby_age = 0
-        self.lobby_ready = False
         self.action_queue = Queue()
-        self._init_map()
+        self._init_map(size=self.size)
+        self._init_walls(num_seed_walls=self.num_seed_walls, max_wall_length=self.max_wall_length)
+        self._init_energy(num_energy=self.num_energy)
+        self._init_players(players)
+
         self.game_history = []
 
         # misc
@@ -135,18 +133,31 @@ class World():
             else:
                 tries += 1
 
-    def _init_players(self):
+    def _init_players(self, players):
+        """
+        players needs to be list of player objects having player_id, and player_name
+        """
         zero_indices = np.argwhere(self.map == 0)
-        if len(zero_indices) < len(self.players):
+        if len(zero_indices) < len(players):
             print("Not enough spaces for players")
 
-        for player in self.players.values():
+        self.players = {}
+        next_player_idx = 100
+        for player in players.values():
+            name = player["name"]
+            player_id = player["player_id"]
+            self.players[player_id] = Player(
+                name, player_id, next_player_idx, self.starting_energy
+            )
+            next_player_idx += 1
+            
+            # place player 
             zero_indices = np.argwhere(self.map == 0)
             x, y = zero_indices[np.random.randint(len(zero_indices))]
             x = int(x)
             y = int(y)
-            player.spawn((x,y))
-            self.map[x][y] = player.player_idx
+            self.players[player_id].spawn((x,y))
+            self.map[x][y] = self.players[player_id].player_idx
 
     def _get_rgb_map(self):
         rgb_map = np.zeros((self.size,self.size,3), dtype=int)
@@ -172,21 +183,6 @@ class World():
                     rgb_map[i][j][2] = 255
 
         return rgb_map
-
-    def add_player(self, sign_up_request):
-        player_id = str(uuid4())
-        self.players[player_id] = Player(
-            name=sign_up_request.name,
-            player_id=player_id,
-            player_idx=self.next_player_idx,
-            energy=self.starting_energy
-        )
-        self.next_player_idx += 1
-
-        if len(self.players) > 9:
-            self.lobby_ready = True
-        
-        return player_id
 
     def queue_action(self, action: Action):
         if self.running:
@@ -235,25 +231,7 @@ class World():
     def get_player_interface(self, player_id: str):
         radius = 5
 
-        if player_id not in self.players.keys():
-            return {
-                "game_state":"not running",
-                "age": 0,
-                "energy": 0,
-                "location": (0,0),
-                "vision": np.zeros((radius*2,radius*2)).tolist()
-            }
-
         player = self.players[player_id]
-        if not self.running:
-            return {
-                "game_state":"not running",
-                "age": player.age,
-                "energy": 0,
-                "location": (0,0),
-                "vision": np.zeros((radius*2,radius*2)).tolist()
-            }
-
         # get square of radius around player
         x, y = player.location
         vision = self.map[x-radius:x+radius,y-radius:y+radius]
@@ -268,20 +246,11 @@ class World():
         return player_interface
 
     def end_game(self):
+        self.game_over = True
+        self.running = False
         # save game
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        np.save(f"game_history/{self.world_id}_{timestamp}", self.game_history)
-
-        # reset world
-        self.tick_counter = 0
-        self.lobby_ready = False
-        self.lobby_age = 0
-        self.running = False
-        self.game_history = []
-        self._init_map()
-        self.players = {}
-        self.next_player_idx = 100
-        self.action_queue = Queue()
+        np.save(f"Game/game_history/{self.world_id}_{timestamp}", self.game_history)
 
     def in_bounds(self, x, y):
         return 0 <= x < self.size and 0 <= y < self.size
@@ -305,7 +274,10 @@ class World():
         self.display_gui = True
 
     def get_world_state(self):
-        return {"map": self.map.tolist()}
+        return {
+            "state":"Running" if self.running else "Stopped",
+            "map": self.map.tolist()
+        }
 
     def update_display(self):
         if self.display_gui:
@@ -314,26 +286,11 @@ class World():
             self.fig.canvas.flush_events()
     
     def update_world_loop(self):
+        self.running = True
         while True:
-            time.sleep(1/self.tick_rate_hz)
-            if not self.lobby_ready:
-                if len(self.players) > 0: # TODO needs to be a better way to do this
-                    self.lobby_age += 1/self.tick_rate_hz
-                    if self.lobby_age > 5:
-                        self.lobby_ready=True
-                continue
-            
-            if not self.running:
-                self._init_map(size=self.size)
-                self._init_walls(num_seed_walls=self.num_seed_walls, max_wall_length=self.max_wall_length)
-                self._init_energy(num_energy=self.num_energy)
-                self._init_players()
-                self.running = True
-                continue 
-
             if all([not player.alive for player in self.players.values()]): # check if all players are dead
                 self.end_game()
-                continue
+                break
 
             # clear action queue
             players_moved = {
@@ -361,3 +318,4 @@ class World():
 
             self.game_history.append(self.map.copy())
             self.tick_counter += 1
+            time.sleep(1/self.tick_rate_hz)

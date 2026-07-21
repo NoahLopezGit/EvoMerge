@@ -8,11 +8,16 @@ class SpectatorClient():
     def __init__(self):
         self.base_url = "http://127.0.0.1:8000"
         self.session = requests.Session()
-        self.display_setup = False
+        
 
-    def get_worlds(self):
+    def __init__display(self, rgb_map):
+        plt.ion()
+        self.fig, self.ax = plt.subplots()
+        self.img = self.ax.imshow(rgb_map)
+
+    def get_lobbies(self):
         response = self.session.get(
-            self.base_url + "/get_worlds",
+            self.base_url + "/get_lobbies",
             timeout=5,
         )
         return response.json()
@@ -36,30 +41,33 @@ class SpectatorClient():
 
         return rgb_map
 
-    def __init__display(self, rgb_map):
-        plt.ion()
-        self.fig, self.ax = plt.subplots()
-        self.img = self.ax.imshow(rgb_map)
+    def get_game_interface(self, lobby_id: str):
+        response = self.session.get(
+            self.base_url + "/get_world_state",
+            params={"lobby_id": lobby_id},
+            timeout=5,
+        )
+        return response.json()
+    
+    def display_loop(self, lobby_id: str):
+        self.display_setup = False
+        while not self.display_setup: # wait for game to start
+            game_interface = self.get_game_interface(lobby_id)
+            if game_interface["state"] != "Running":
+                time.sleep(0.2)
+                continue
 
-    def spectate_world(self, world_id: str):
-        self.display_loop(world_id)
-        # Thread(target=self.display_loop, args=(world_id,), daemon=True).start()
-
-    def display_loop(self, world_id: str):
-        if not self.display_setup:
-            game_map = self.get_game_interface(world_id)
+            game_map = np.array(game_interface["map"])
             rgb_map = self.get_rgb_map(game_map)
             self.__init__display(rgb_map)
             self.display_setup = True
 
         while True:
-            response = self.session.get(
-                self.base_url + "/get_world_state",
-                params={"world_id": world_id},
-                timeout=5,
-            )
+            game_interface = self.get_game_interface(lobby_id)
+            if game_interface["state"] == "game over":
+                break
 
-            game_map = np.array(response.json()["world_state"]["map"])
+            game_map = np.array(game_interface["map"])
             rgb_map = self.get_rgb_map(game_map)
 
             self.img.set_data(rgb_map)
@@ -67,17 +75,12 @@ class SpectatorClient():
 
             time.sleep(0.2)
 
-    def get_game_interface(self, world_id: str):
-        response = self.session.get(
-            self.base_url + "/get_world_state",
-            params={"world_id": world_id},
-            timeout=5,
-        )
-        game_map = np.array(response.json()["world_state"]["map"])
-        return game_map
+    def spectate_world(self, lobby_id: str):
+        self.display_loop(lobby_id)
+        # Thread(target=self.display_loop, args=(lobby_id,), daemon=True).start()
 
 if __name__=="__main__":
     spectator = SpectatorClient()
-    games = spectator.get_worlds()
+    games = spectator.get_lobbies()
     print(games)
-    spectator.spectate_world(list(games.values())[0]["world_id"])
+    spectator.spectate_world(list(games.values())[-1]["lobby_id"])

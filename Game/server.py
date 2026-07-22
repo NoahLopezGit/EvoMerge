@@ -21,12 +21,13 @@ class Lobby():
         Thread(target=self.update_looby_loop, daemon=True).start()
 
     def start_game(self):
+        print(f"Game Starting, Lobby: {self.lobby_id}, Players: {len(self.players)}/{self.lobby_size}")
         self.world = World(
             self.lobby_id, self.players
         )
 
     def is_full(self):
-        return len(self.players) > self.lobby_size
+        return len(self.players) >= self.lobby_size
 
     def get_game_status(self):
         if self.world == None:
@@ -100,7 +101,7 @@ class Lobby():
             if len(self.players) > 9:
                 self.start_game()
                 break
-            if self.lobby_age > 5 and not self.is_running():
+            if self.lobby_age > 5 and self.players and self.is_not_started():
                 self.start_game()
                 break
 
@@ -127,14 +128,20 @@ def get_lobbies():
 
 @app.get("/get_world_state") # have to include queyr params like so, GET /get_world_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73
 def get_world_state(lobby_id: str):
+    if lobby_id not in lobbies.keys():
+        return {"status":"failure"}
     return lobbies[lobby_id].get_world_state()
 
 @app.get("/get_player_state") # have to include query params like so, GET /get_player_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73&player_id=a27a54bd-52cc-4041-9aca-b04fe5ea932f
 def get_player_state(lobby_id: str, player_id: str):
+    if lobby_id not in lobbies.keys():
+        return {"status":"failure"}
     return lobbies[lobby_id].get_player_interface(player_id)
 
 @app.post("/queue_action")
 def queue_action(action: Action):
+    if action.lobby_id not in lobbies.keys():
+        return {"status":"failure"}
     action_successful = lobbies[action.lobby_id].queue_action(action)
     return {"status":"success" if action_successful else "failure"}
 

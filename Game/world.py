@@ -253,7 +253,7 @@ class World():
         np.save(f"Game/game_history/{self.world_id}_{timestamp}", self.game_history)
 
     def in_bounds(self, x, y):
-        return 0 <= x < self.size and 0 <= y < self.size
+        return 10 <= x < self.size+9 and 10 <= y < self.size+9 # adjusting for wall padding that get added
 
     def is_empty(self, cell):
         return cell == 0

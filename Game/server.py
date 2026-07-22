@@ -1,20 +1,30 @@
 from fastapi import FastAPI
 import uvicorn
 import time
-from threading import Thread
 from uuid import uuid4
 
 from world import World
 from schemas import SignUpRequest, Action
 
+from threading import Thread
+from threading import Lock
+import time
+
+# lobbies
+lobbies = {}
+completed_lobbies = {}
+lobbies_lock = Lock()
+
 DEBUG = False
+COMPLETED_LOBBY_TTL = 300  # retain status for 5 minutes
 
 class Lobby():
-    def __init__(self, lobby_size=10):
+    def __init__(self, on_game_finished, lobby_size=10):
         self.lobby_id = str(uuid4())
         self.lobby_size = lobby_size
         self.players = {}
         self.world = None
+        self.on_game_finished = on_game_finished
 
         # main loop
         self.lobby_age = 0
@@ -23,8 +33,11 @@ class Lobby():
     def start_game(self):
         print(f"Game Starting, Lobby: {self.lobby_id}, Players: {len(self.players)}/{self.lobby_size}")
         self.world = World(
-            self.lobby_id, self.players
+            self.lobby_id, self.players, self.handle_game_finished
         )
+
+    def handle_game_finished(self):
+        self.on_game_finished(self.lobby_id)
 
     def is_full(self):
         return len(self.players) >= self.lobby_size
@@ -108,7 +121,44 @@ class Lobby():
             time.sleep(1)
             self.lobby_age += 1
 
-lobbies = {}
+def finish_lobby(lobby_id):
+    with lobbies_lock:
+        lobby = lobbies.pop(lobby_id, None)
+
+        if lobby is None:
+            return
+
+        completed_lobbies[lobby_id] = {
+            "state": "game over",
+            "player_ids": set(lobby.players.keys()),
+            "completed_at": time.time(),
+        }
+
+    # Release potentially large objects.
+    if lobby.world is not None:
+        # Call this if World owns threads, sockets, or other resources.
+        # lobby.world.stop()
+        lobby.world = None
+
+    lobby.players.clear()
+
+def cleanup_completed_lobbies():
+    while True:
+        time.sleep(60)
+        cutoff = time.time() - COMPLETED_LOBBY_TTL
+
+        with lobbies_lock:
+            expired_ids = [
+                lobby_id
+                for lobby_id, record in completed_lobbies.items()
+                if record["completed_at"] < cutoff
+            ]
+
+            for lobby_id in expired_ids:
+                completed_lobbies.pop(lobby_id, None)
+
+
+# app definitions
 app = FastAPI()
 
 @app.get("/")
@@ -128,15 +178,50 @@ def get_lobbies():
 
 @app.get("/get_world_state") # have to include queyr params like so, GET /get_world_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73
 def get_world_state(lobby_id: str):
-    if lobby_id not in lobbies.keys():
-        return {"status":"failure"}
-    return lobbies[lobby_id].get_world_state()
+    with lobbies_lock:
+        lobby = lobbies.get(lobby_id)
+
+        if lobby is not None:
+            return lobby.get_world_state()
+
+        if lobby_id in completed_lobbies:
+            return {
+                "state": "game over",
+                "lobby_id": lobby_id,
+            }
+
+    return {
+        "status": "failure",
+        "error": "lobby not found",
+    }
 
 @app.get("/get_player_state") # have to include query params like so, GET /get_player_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73&player_id=a27a54bd-52cc-4041-9aca-b04fe5ea932f
 def get_player_state(lobby_id: str, player_id: str):
-    if lobby_id not in lobbies.keys():
-        return {"status":"failure"}
-    return lobbies[lobby_id].get_player_interface(player_id)
+    with lobbies_lock:
+        lobby = lobbies.get(lobby_id)
+
+        if lobby is not None:
+            return lobby.get_player_interface(player_id)
+
+        completed = completed_lobbies.get(lobby_id)
+
+        if completed is not None:
+            if player_id not in completed["player_ids"]:
+                return {
+                    "status": "failure",
+                    "error": "not a player",
+                }
+
+            return {
+                "status": "success",
+                "game_state": "game over",
+                "lobby_id": lobby_id,
+            }
+
+    return {
+        "status": "failure",
+        "error": "lobby not found",
+    }
 
 @app.post("/queue_action")
 def queue_action(action: Action):
@@ -153,13 +238,14 @@ def queue_game(sign_up_request: SignUpRequest):
             return {"status":"success", "lobby_id": lobby.lobby_id, "player_id": player_id}
      
     # if no available lobbies, create new lobby
-    lobby = Lobby()
+    lobby = Lobby(on_game_finished=finish_lobby)
     lobbies[lobby.lobby_id] = lobby
     player_id = lobby.add_player(sign_up_request)
     print(f"Create new lobby {lobby.lobby_id}")
     return {"status":"success", "lobby_id": lobby.lobby_id, "player_id": player_id}
 
 if __name__=="__main__":
+    Thread(target=cleanup_completed_lobbies, daemon=True).start()
     uvicorn.run(
         app,
         host="0.0.0.0",

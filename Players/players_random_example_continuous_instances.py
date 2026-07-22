@@ -4,7 +4,7 @@ import time
 
 from player_client import PlayerClient
 
-DEBUG = False
+DEBUG = True
 NUM_INSTANCES = 100
 MOVE_INTERVAL = 0.2
 SUPERVISOR_INTERVAL = 0.1

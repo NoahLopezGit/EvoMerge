@@ -14,9 +14,10 @@ class World():
     Handle world engine calculations when prompted by the game server. Should not return directly to the client.
     """
     def __init__(
-            self, world_id, players, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, starting_energy=100, tick_rate_hz=10
+            self, world_id, players, on_game_finished, size=100, num_seed_walls=100, max_wall_length=10, num_energy=50, starting_energy=100, tick_rate_hz=10
         ):
         self.world_id = world_id
+        self.on_game_finished = on_game_finished
 
         # params
         self.size=size
@@ -248,6 +249,7 @@ class World():
     def end_game(self):
         self.game_over = True
         self.running = False
+        self.on_game_finished() # run on game finished callback
         # save game
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         np.save(f"Game/game_history/{self.world_id}_{timestamp}", self.game_history)

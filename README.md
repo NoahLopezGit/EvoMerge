@@ -30,23 +30,28 @@ Game Screenshot
 
 # Notes
 ---
+20260721
+
+Fixing bug where one of the players can't move.
+Figured it out. It was potentially multiple players. The in bounds check didn't account for the wall padding that was added and the in bounds area at the ends would be considered out of bounds.
+
+Eventually I want to make states for each class explicit. Not yet...
+
+Nice, now need to handle game clean up? Maybe just run it with a ton of instances and see how big it gets.
+
+Was able to add proper game ending and chatgpt implemented NEAT algo player based. Testing out to see if it is successul... will need to go back and understand the implementation better.
+
+---
 20260720
 
 Resuming work on lobbies.
-
-
----
-20260719
-
-Training NN had some issues. Game ending/starting seemed to be bugged (sometimes giving 0 and then double reward on the next one)
-Want to overhaul the game handling with lobbies.
 
 Splitting classes out into their own files to prep for server upgrades. Running a check on the gamer spectate and players again to see if that broke anything... mostly working, there seems to be a bug where one player will have 100 energy and never lose it, causing the game to never end. Not sure if that was already existing though...
 ![alt text](image.png)
 
 Also spectator needs to be able to select different games.
 
-Seems like there is a big where the first player has no age and 100 energy. But is not order dependent, it's just some players get it.
+Seems like there is a bug where the first player has no age and 100 energy. But is not order dependent, it's just some players get it.
 Returning game state running so player is registered?
 0 age means they are never updated by the game state. What is the init process?
 There is a player alive filter on updates, are they dead somehow?
@@ -71,6 +76,11 @@ BUG: last player seems to not move at all?
 
 There is a race condition where the second player queued can get added to a new lobby before the first is created. I think this is probably fine/doesn't need to be fixed for now.
 
+---
+20260719
+
+Training NN had some issues. Game ending/starting seemed to be bugged (sometimes giving 0 and then double reward on the next one)
+Want to overhaul the game handling with lobbies.
 
 ---
 20260623

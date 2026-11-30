@@ -1,4 +1,4 @@
-"""Evolve a population of 100 NeuronalNetworks on Gymnasium LunarLander-v3.
+"""Evolve a population of NeuronalNetworks on Gymnasium LunarLander-v3.
 
 Run from the repository root.
 
@@ -10,6 +10,7 @@ Train for 100 generations and save the plot, scores, and winners under Data/luna
 import argparse
 import csv
 import math
+import multiprocessing as mp
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,6 @@ from .bootstrap import create_network
 from .modules.evolver import Evolver
 
 
-POPULATION_SIZE = 100
 DATA_DIR = Path(__file__).resolve().parents[2] / "Data"
 
 
@@ -37,6 +37,18 @@ def score_genome(env, genome, episode_seeds):
     return total_reward / len(episode_seeds)
 
 
+def score_player(task):
+    """Score one genome in a process with its own environment."""
+    import gymnasium as gym
+
+    genome, episode_seeds = task
+    env = gym.make("LunarLander-v3")
+    try:
+        return score_genome(env, genome, episode_seeds)
+    finally:
+        env.close()
+
+
 def train(env, args):
     rng = np.random.default_rng(args.seed)
     evolver = Evolver(seed=int(rng.integers(2**32)))
@@ -46,14 +58,21 @@ def train(env, args):
     output_count = int(env.action_space.n)
     population = [
         evolver.encode(create_network(input_count, args.hidden, output_count, args.malleability, rng))
-        for _ in range(POPULATION_SIZE)
+        for _ in range(args.population)
     ]
-    survivor_count = math.ceil(POPULATION_SIZE * args.top_percent / 100)
+    survivor_count = math.ceil(args.population * args.top_percent / 100)
     history = []
 
+    # One task per child gives every player its own process. Spawn is portable
+    # and avoids inheriting the parent's Gymnasium environment.
+    with mp.get_context("spawn").Pool(args.processes, maxtasksperchild=1) as pool:
+        return evolve_population(pool, population, evolver, rng, episode_seeds, survivor_count, history, args)
+
+
+def evolve_population(pool, population, evolver, rng, episode_seeds, survivor_count, history, args):
     for generation in range(1, args.generations + 1):
-        scores = [score_genome(env, genome, episode_seeds) for genome in population]
-        ranked = sorted(range(POPULATION_SIZE), key=scores.__getitem__, reverse=True)
+        scores = pool.map(score_player, ((genome, episode_seeds) for genome in population), chunksize=1)
+        ranked = sorted(range(args.population), key=scores.__getitem__, reverse=True)
         history.append((generation, scores[ranked[0]], float(np.mean(scores))))
         print(f"Generation {generation}/{args.generations} | "
               f"best {scores[ranked[0]]:.2f} | mean {np.mean(scores):.2f}", flush=True)
@@ -63,7 +82,7 @@ def train(env, args):
 
         survivors = [population[index] for index in ranked[:survivor_count]]
         population = survivors.copy()
-        while len(population) < POPULATION_SIZE:
+        while len(population) < args.population:
             child = survivors[0]
             if survivor_count > 1:
                 first, second = rng.choice(survivor_count, size=2, replace=False)
@@ -105,9 +124,11 @@ def save_report(report_dir, history, winners):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--population", type=int, default=100, help="Number of players per generation (default: 100)")
     parser.add_argument("--generations", type=int, default=10, help="Number of generations to evaluate")
     parser.add_argument("--top-percent", type=float, default=20, help="Percent of genomes retained (rounded up)")
     parser.add_argument("--episodes", type=int, default=1, help="Episodes per genome, averaged for fitness")
+    parser.add_argument("--processes", type=int, default=6, help="Maximum concurrent player processes (default: 6)")
     parser.add_argument("--hidden", type=int, default=8)
     parser.add_argument("--malleability", type=float, default=0.01)
     parser.add_argument("--mutation-rate", type=float, default=0.05)
@@ -118,6 +139,10 @@ def main():
     destination.add_argument("--report-dir", type=Path, help="New report directory under Data")
     args = parser.parse_args()
 
+    if args.population < 1:
+        parser.error("population must be positive")
+    if args.processes < 1:
+        parser.error("processes must be positive")
     if args.generations < 1 or args.episodes < 1 or args.hidden < 0:
         parser.error("generations and episodes must be positive and hidden must be nonnegative")
     if not 0 < args.top_percent <= 100:

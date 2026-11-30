@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import itertools
 import math
 import os
@@ -51,9 +52,6 @@ NUM_NETWORK_OUTPUTS = 4
 
 _player_number_counter = itertools.count()
 _player_number_lock = threading.Lock()
-
-_generation_number = 0
-
 
 # ---------------------------------------------------------------------------
 # Utility functions
@@ -600,21 +598,41 @@ def split_into_lobby_batches(
     ]
 
 
-def evaluate_genomes(
+class GenerationTracker(neat.reporting.BaseReporter):
+    def __init__(self) -> None:
+        self.current_generation = 0
+
+    def start_generation(
+        self,
+        generation: int,
+    ) -> None:
+        self.current_generation = generation
+
+
+class GenomeEvaluator:
+    def __init__(
+        self,
+        generation_tracker: GenerationTracker,
+    ) -> None:
+        self.generation_tracker = generation_tracker
+
+    def __call__(
+        self,
+        genomes: list[tuple[int, neat.DefaultGenome]],
+        config: neat.Config,
+    ) -> None:
+        evaluate_generation(
+            genomes=genomes,
+            config=config,
+            generation=self.generation_tracker.current_generation,
+        )
+
+
+def evaluate_generation(
     genomes: list[tuple[int, neat.DefaultGenome]],
     config: neat.Config,
+    generation: int,
 ) -> None:
-    """
-    Evaluate one NEAT generation.
-
-    Several lobby batches are queued and played concurrently. Each lobby
-    contains up to PLAYERS_PER_LOBBY genomes.
-    """
-    global _generation_number
-
-    generation = _generation_number
-    _generation_number += 1
-
     print(
         f"\nEvaluating generation {generation} "
         f"with {len(genomes)} genomes.",
@@ -633,7 +651,9 @@ def evaluate_genomes(
 
     with ThreadPoolExecutor(
         max_workers=worker_count,
-        thread_name_prefix=f"lobby-generation-{generation}",
+        thread_name_prefix=(
+            f"lobby-generation-{generation}"
+        ),
     ) as executor:
         future_to_batch = {
             executor.submit(
@@ -643,7 +663,8 @@ def evaluate_genomes(
                 generation,
                 batch_number,
             ): batch_number
-            for batch_number, genome_batch in enumerate(batches)
+            for batch_number, genome_batch
+            in enumerate(batches)
         }
 
         for future in as_completed(future_to_batch):
@@ -654,14 +675,14 @@ def evaluate_genomes(
             except Exception as error:
                 print(
                     f"[generation={generation}] "
-                    f"lobby batch={batch_number} failed: {error}",
+                    f"batch={batch_number} failed: {error}",
                     flush=True,
                 )
 
-                # Ensure failed batch genomes receive a valid fitness.
                 for _, genome in batches[batch_number]:
                     genome.fitness = 0.0
 
+                raise
 
 # ---------------------------------------------------------------------------
 # NEAT setup
@@ -682,38 +703,32 @@ def build_config() -> neat.Config:
     )
 
 
-def main() -> None:
-    if POPULATION_SIZE % PLAYERS_PER_LOBBY != 0:
-        raise ValueError(
-            "POPULATION_SIZE should be divisible by "
-            f"PLAYERS_PER_LOBBY. Got {POPULATION_SIZE} and "
-            f"{PLAYERS_PER_LOBBY}."
-        )
-
+def create_new_population() -> neat.Population:
     config = build_config()
+    return neat.Population(config)
 
-    if config.pop_size != POPULATION_SIZE:
-        raise ValueError(
-            f"Python POPULATION_SIZE is {POPULATION_SIZE}, but "
-            f"the NEAT config pop_size is {config.pop_size}."
+
+def restore_population(
+    checkpoint_path: str,
+) -> neat.Population:
+    if not os.path.isfile(checkpoint_path):
+        raise FileNotFoundError(
+            f"Checkpoint does not exist: {checkpoint_path}"
         )
 
-    if config.genome_config.num_inputs != NUM_NETWORK_INPUTS:
-        raise ValueError(
-            f"Python expects {NUM_NETWORK_INPUTS} inputs, but "
-            "neat_config.ini specifies "
-            f"{config.genome_config.num_inputs}."
-        )
+    print(
+        f"Restoring checkpoint: {checkpoint_path}",
+        flush=True,
+    )
 
-    if config.genome_config.num_outputs != NUM_NETWORK_OUTPUTS:
-        raise ValueError(
-            f"Python expects {NUM_NETWORK_OUTPUTS} outputs, but "
-            "neat_config.ini specifies "
-            f"{config.genome_config.num_outputs}."
-        )
+    return neat.Checkpointer.restore_checkpoint(
+        checkpoint_path
+    )
 
-    population = neat.Population(config)
 
+def add_reporters(
+    population: neat.Population,
+) -> neat.StatisticsReporter:
     population.add_reporter(
         neat.StdOutReporter(show_species_detail=True)
     )
@@ -728,22 +743,97 @@ def main() -> None:
         )
     )
 
+    return statistics
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--checkpoint",
+        type=str,
+        default=None,
+        help=(
+            "Checkpoint file to restore, such as "
+            "neat-checkpoint-49."
+        ),
+    )
+
+    parser.add_argument(
+        "--generations",
+        type=int,
+        default=NUM_GENERATIONS,
+        help=(
+            "Number of additional generations to run. "
+            "Defaults to 500."
+        ),
+    )
+
+    args = parser.parse_args()
+
+    if args.generations <= 0:
+        raise ValueError(
+            "--generations must be greater than zero."
+        )
+
+    if args.checkpoint:
+        population = restore_population(args.checkpoint)
+    else:
+        population = create_new_population()
+
+    statistics = add_reporters(population)
+
+    print(
+        f"Starting from population generation "
+        f"{population.generation}.",
+        flush=True,
+    )
+    print(
+        f"Running {args.generations} additional generations.",
+        flush=True,
+    )
+
+    generation_tracker = GenerationTracker()
+    population.add_reporter(generation_tracker)
+
+    evaluator = GenomeEvaluator(generation_tracker)
+
     try:
         winner = population.run(
-            evaluate_genomes,
-            NUM_GENERATIONS,
+            evaluator,
+            args.generations,
         )
+
     except KeyboardInterrupt:
-        print("\nTraining interrupted.", flush=True)
+        print(
+            "\nTraining interrupted by user.",
+            flush=True,
+        )
         return
+
+    except Exception:
+        print(
+            "\nTraining stopped because of an exception.",
+            flush=True,
+        )
+        raise
 
     with open("winner_genome.pkl", "wb") as winner_file:
         pickle.dump(winner, winner_file)
 
-    print("\nTraining completed.", flush=True)
-    print(f"Winner fitness: {winner.fitness}", flush=True)
-    print("Saved winner to winner_genome.pkl", flush=True)
-
+    print(
+        f"Training stopped at generation "
+        f"{population.generation}.",
+        flush=True,
+    )
+    print(
+        f"Winner fitness: {winner.fitness}",
+        flush=True,
+    )
+    print(
+        "Saved winner to winner_genome.pkl",
+        flush=True,
+    )
 
 if __name__ == "__main__":
     main()

@@ -28,7 +28,47 @@ Game Screenshot
 - [ ] Performance verification? Need requirements
 - [ ] Basic evolutionary algorithm playing game
 
+# Neat Player Usage
+python population_player_neat.py --resume-latest --generations 100
+python train_neat.py --checkpoint neat-checkpoint-49 --generations 450
+
 # Notes
+---
+20260821
+
+Can start with just random search... reinitialize with random parameters over and over and keep the best ones.
+
+First want to deploy the game as a more stable server... actually do I really care about this?
+
+---
+20260818
+
+Updated neural player and hooked up to Grid World game. right now just does "random" moves based on random neural player inits, will need to implement some evolutionary search/training.
+
+Created a random brain init, opted to use uuid strings for neuron ids (and use a neuron dictionary instead of a list)... will need to update this with the load from genome/df option I think. Also, need to build out encode and decode brain functions.
+
+Had to rewire neuron output to use sigmoid (previously wasn't crunching with sigmoid and inputs were blowing). Rewired activation to more closely follow traditional network layer math ( sig( at-1 * decay + sum (wij * xi) + b) ). Also treated outputs as logits and was able to take a standard probability distribution using softmax to get direction from outputs.
+
+Some ideas I had about where computing will head in the future:
+- ids should be random (uuid)
+- Adding new neurons should add connections to all existing neurons
+- All neurons are connected to each other?
+- Update method is done locally, i.e., pull all activations and update per existing activations (instead of propagating through each neuron). Idea is over time the state should settle.
+
+Next need to implement a way to evolve the brain... can start with dumb evolutionary search + survival of the fittest.
+
+---
+20260812
+
+Drafted an API for the first game, Grid World (will help when creating new players easily). Defines the I/O interface for playing the game and spectating. Noticing that my current API is not totally consistent. Sometimes the url is used and sometimes the json body is used for the same information. Need to update API to make this consistent.
+
+Now, with the API, creating a new harness for my custom evolutionary player (starting in the jupyter notebook). Will either need to update the existing player client or make a new harness for this player. Then, need to write bootstrap for initial network structure.
+
+---
+20260806
+
+Resuming work on implementing custom evolutionary algo.
+
 ---
 20260721
 
@@ -40,6 +80,13 @@ Eventually I want to make states for each class explicit. Not yet...
 Nice, now need to handle game clean up? Maybe just run it with a ton of instances and see how big it gets.
 
 Was able to add proper game ending and chatgpt implemented NEAT algo player based. Testing out to see if it is successul... will need to go back and understand the implementation better.
+
+---
+20260723
+
+Stopping saving game history as this is creating a lot of data that i don't use. In the future need to find a more efficient way to save game history.
+Thinking we need to push the compute on this...
+restarting with ?
 
 ---
 20260720

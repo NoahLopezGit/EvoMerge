@@ -68,6 +68,9 @@ class PlayerClient():
         return response.json()
 
     def get_player_vector(self, player_interface):
+        """
+        returns 104-dim np array vector
+        """
         vision_arr = np.array(player_interface["vision"])
         vision_arr_flat = vision_arr.reshape(vision_arr.size)
         player_arr = np.array(

@@ -68,6 +68,7 @@ class SpectatorClient():
                 break
 
             game_map = np.array(game_interface["map"])
+            print(game_map.shape)
             rgb_map = self.get_rgb_map(game_map)
 
             self.img.set_data(rgb_map)

@@ -252,7 +252,7 @@ class World():
         self.on_game_finished() # run on game finished callback
         # save game
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        np.save(f"Game/game_history/{self.world_id}_{timestamp}", self.game_history)
+        # np.save(f"Game/game_history/{self.world_id}_{timestamp}", self.game_history)
 
     def in_bounds(self, x, y):
         return 10 <= x < self.size+9 and 10 <= y < self.size+9 # adjusting for wall padding that get added

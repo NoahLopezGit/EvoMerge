@@ -4,7 +4,7 @@ import time
 
 from player_client import PlayerClient
 
-DEBUG = False
+DEBUG = True
 
 def run_player(player_name: str, move_interval: float = 0.2) -> None:
     """

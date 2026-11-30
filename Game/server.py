@@ -176,7 +176,7 @@ def get_lobbies():
         }
     return lobby_info_list
 
-@app.get("/get_world_state") # have to include queyr params like so, GET /get_world_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73
+@app.get("/get_world_state") # have to include query params like so, GET /get_world_state?world_id=3959d47a-f872-49b0-a8a1-8d1529c57f73
 def get_world_state(lobby_id: str):
     with lobbies_lock:
         lobby = lobbies.get(lobby_id)

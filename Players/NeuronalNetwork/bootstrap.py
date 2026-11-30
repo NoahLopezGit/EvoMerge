@@ -1,4 +1,11 @@
-"""Create an initial binary genome for a NeuronalNetwork."""
+"""Create an initial binary genome for a NeuronalNetwork.
+
+Run from the repository root.
+
+Create a starter genome with 8 inputs and 4 outputs for LunarLander.
+
+    python -m Players.NeuronalNetwork.bootstrap starter.bin --inputs 8 --outputs 4 --seed 42
+"""
 
 import argparse
 from pathlib import Path
@@ -26,7 +33,7 @@ def create_network(inputs, hidden, outputs, malleability, rng):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, help="New file to write the genome to")
     parser.add_argument("--inputs", type=int, default=104)
     parser.add_argument("--hidden", type=int, default=8)

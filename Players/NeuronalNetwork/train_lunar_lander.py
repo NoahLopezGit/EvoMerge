@@ -1,4 +1,11 @@
-"""Evolve a population of 100 NeuronalNetworks on Gymnasium LunarLander-v3."""
+"""Evolve a population of 100 NeuronalNetworks on Gymnasium LunarLander-v3.
+
+Run from the repository root.
+
+Train for 100 generations and save the plot, scores, and winners under Data/lunar_lander_run_02.
+
+    python -m Players.NeuronalNetwork.train_lunar_lander --generations 100 --top-percent 50 --episodes 3 --seed 42 --report-dir lunar_lander_run_02
+"""
 
 import argparse
 import csv
@@ -97,7 +104,7 @@ def save_report(report_dir, history, winners):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--generations", type=int, default=10, help="Number of generations to evaluate")
     parser.add_argument("--top-percent", type=float, default=20, help="Percent of genomes retained (rounded up)")
     parser.add_argument("--episodes", type=int, default=1, help="Episodes per genome, averaged for fitness")

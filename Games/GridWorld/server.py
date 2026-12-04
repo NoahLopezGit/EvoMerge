@@ -4,8 +4,8 @@ import time
 from threading import Thread
 from uuid import uuid4
 
-from world import World
-from schemas import SignUpRequest, Action
+from Games.GridWorld.world import World
+from Games.GridWorld.schemas import SignUpRequest, Action
 
 DEBUG = False
 

@@ -122,3 +122,7 @@ Example Return
     "player_id": "856e3d26-d5fb-4e02-b285-17b688460c68"
 }
 ```
+
+# Neat Player Usage
+python population_player_neat.py --resume-latest --generations 100
+python train_neat.py --checkpoint neat-checkpoint-49 --generations 450

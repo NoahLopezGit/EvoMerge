@@ -1,4 +1,4 @@
-from basic_evo_model import play_game
+from Players.gridworld_players.basic_evo_model import play_game
 from pathlib import Path
 import time
 from multiprocessing import Process, Queue

@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import time
-from player_client import PlayerClient
+from Players.gridworld_players.player_client import PlayerClient
 from collections import deque
 import random
 

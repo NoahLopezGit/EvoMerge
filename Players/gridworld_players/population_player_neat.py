@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 import neat
 
-from player_client import PlayerClient
+from Players.gridworld_players.player_client import PlayerClient
 
 
 # ---------------------------------------------------------------------------

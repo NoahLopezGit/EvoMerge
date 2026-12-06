@@ -6,8 +6,8 @@ from queue import Queue
 from threading import Thread
 import datetime
 
-from player import Player
-from schemas import Action
+from Games.GridWorld.player import Player
+from Games.GridWorld.schemas import Action
 
 class World():
     """

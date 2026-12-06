@@ -5,7 +5,7 @@ import json
 from uuid import uuid4
 import random
 import numpy as np
-from player_client import PlayerClient
+from Players.gridworld_players.player_client import PlayerClient
 import time
 
 

@@ -2,7 +2,7 @@ import random
 import threading
 import time
 
-from player_client import PlayerClient
+from Players.gridworld_players.player_client import PlayerClient
 
 DEBUG = True
 NUM_INSTANCES = 100

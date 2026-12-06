@@ -1,5 +1,5 @@
 import multiprocessing as mp
-from basic_evo_model import play_game
+from Players.gridworld_players.basic_evo_model import play_game
 import time
 
 def main():

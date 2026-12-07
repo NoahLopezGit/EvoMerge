@@ -22,9 +22,11 @@ def main():
                     args.population, args.parents)
     driver = RecurrentDriver(args.indicators, args.hidden, args.mutation_rate,
                              args.mutation_scale, args.seed)
-    for number, ranked in enumerate(run_generations(driver, config, args.generations, args.seed), 1):
+    def report_generation(number, ranked):
         best = ranked[0][1]
-        print(f"Generation {number}: best level {best.level}, {best.passes}/{config.trials} passes")
+        print(f"Generation {number}: best level {best.level}, {best.passes}/{config.trials} passes", flush=True)
+
+    run_generations(driver, config, args.generations, args.seed, on_generation=report_generation)
 
 
 if __name__ == "__main__":

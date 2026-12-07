@@ -80,8 +80,8 @@ def evaluate_player(driver, player_id, config, rng):
         level += 1
 
 
-def run_generations(driver, config, generations, seed=None):
-    """Return ranked (player ID, performance) pairs for each generation."""
+def run_generations(driver, config, generations, seed=None, on_generation=None):
+    """Return ranked results, optionally reporting each completed generation."""
     if type(generations) is not int or generations < 1:
         raise ValueError("generations must be a positive integer")
     rng = random.Random(seed)
@@ -97,6 +97,8 @@ def run_generations(driver, config, generations, seed=None):
             results = [(pid, evaluate_player(driver, pid, config, rng)) for pid in active]
             ranked = sorted(results, key=lambda pair: (-pair[1].level, -pair[1].passes))
             history.append(ranked)
+            if on_generation is not None:
+                on_generation(generation + 1, ranked[:])
             if generation + 1 < generations:
                 parents = [pid for pid, _ in ranked[:config.parents]]
                 for index in range(config.population):

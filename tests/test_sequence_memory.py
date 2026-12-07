@@ -1,4 +1,5 @@
 import random
+import math
 import unittest
 
 from games.sequence_memory.game import Config, evaluate_player, play_trial, run_generations
@@ -20,6 +21,27 @@ class Scripted:
 
 
 class Tests(unittest.TestCase):
+    def test_numpy_driver_matches_scalar_network_and_inheritance(self):
+        driver = RecurrentDriver(hidden=4, seed=42)
+        driver.on_birth(0, None)
+        driver.on_birth(1, 0)
+        for player in (0, 1):
+            weights, _ = driver.players[player]
+            expected = [0.0] * 4
+            for observation in ([1, 0, 0], [0, 0, 0], [0, 1, 0], [0, 0, 1]):
+                inputs = observation + expected + [1.0]
+                expected = [math.tanh(sum(w * x for w, x in zip(row, inputs)))
+                            for row in weights[:4]]
+                action = [int(sum(w * x for w, x in zip(row, expected + [1.0])) > 0)
+                          for row in weights[4:]]
+                self.assertEqual(driver.act(player, observation), action)
+                for actual, value in zip(driver.players[player][1], expected):
+                    self.assertAlmostEqual(actual, value, places=12)
+            driver.on_trial_start(player)
+            self.assertEqual(driver.players[player][1], [0.0] * 4)
+            driver.on_death(player, None)
+        self.assertFalse(driver._matrices)
+
     def test_repeat_and_finish_immediately(self):
         driver = Scripted([[1, 0], [0, 0], [1, 0], [0, 0]])
         self.assertTrue(play_trial(driver, 0, [0, 0], Config(timeout_factor=2)))
@@ -49,6 +71,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(history), 2)
         self.assertEqual(driver.players, {})
         self.assertEqual([p.level for _, p in history[0]], [1, 1, 1])
+
+    def test_generation_reported_before_next_generation(self):
+        class Driver(RecurrentDriver):
+            def act(self, player_id, observation):
+                return [0, 0]
+        driver = Driver(seed=1)
+        config = Config(trials=1, passes=1, population=2, parents=1)
+        reports = []
+        def report(number, ranked):
+            reports.append((number, [pid for pid, _ in ranked], set(driver.players)))
+        history = run_generations(driver, config, 2, 1, on_generation=report)
+        self.assertEqual(reports, [(1, [0, 1], {0, 1}), (2, [2, 3], {2, 3})])
+        self.assertEqual(len(history), 2)
 
     def test_level_progression(self):
         class Recall:

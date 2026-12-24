@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory circuits · EvoMerge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b121d;color:#e8f3ff;font:15px system-ui;--a:#63dfcc;--b:#ffa577;--soft:#a6bcd2}
+main{max-width:1160px;margin:auto;padding:25px}header,.line,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+h1{margin:4px 0 14px;letter-spacing:-1px}h2{font-size:17px;margin:0}small{color:var(--soft);font:12px monospace}button,select{font:inherit;padding:8px 10px;border:1px solid #3d5268;border-radius:7px;background:#203046;color:inherit;cursor:pointer}button:hover,select:hover{border-color:var(--a)}
+p{line-height:1.52;color:var(--soft);font-size:14px;margin:10px 0}section{margin:10px 0;background:#121e2d;border:1px solid #273a4e;border-radius:14px;padding:18px}
+#grid{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:13px 0}#grid button{font:13px monospace;padding:8px 0;border-radius:4px;border:none}
+#grid .sel{outline:2px solid white;outline-offset:1px}.panel{display:grid;grid-template-columns:1fr 1fr;gap:14px}canvas{width:100%;height:146px}b{color:var(--a)}i{color:var(--b);font-style:normal}.badge{border-left:3px solid var(--a);padding:8px 15px;margin:12px 0;background:#15293b}
+#links{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}#links button{font:14px monospace;text-align:left}#links span{display:block;color:var(--soft);font-size:12px;margin-top:6px}
+@media(max-width:760px){.panel{display:block}#grid{grid-template-columns:repeat(8,1fr)}main{padding:10px}#links{grid-template-columns:1fr 1fr}nav{justify-content:start}}
+</style>
+<main><header><div><small>EVOMERGE &nbsp; / &nbsp; 32-DEPTH N-BACK &nbsp; / &nbsp; FINAL LEADERS</small><h1>Memory circuits</h1></div>
+<nav><select id="network" aria-label="Network"><option>Seed 41</option><option>Seed 42</option><option>Seed 43</option></select><button id="example">Show oscillation example</button></nav></header>
+<section><div class="line"><h2>Pick a neuron</h2><nav><select id="sort" aria-label="Sort neurons"><option>Cluster order</option><option>Neuron ID</option><option>Largest freezing loss</option></select>
+<select id="color" aria-label="Neuron colors"><option>Preferred delay</option><option>Cluster</option><option>Outgoing influence</option></select></nav></div>
+<div id="grid"></div><div id="legend" class="line"></div></section>
+<div class="badge line" id="stats"></div>
+<div class="panel">
+<section><h2>Which input does it track?</h2><p id="pref"></p><canvas width="1000" height="292" id="bars"></canvas>
+<p>Signed correlation at readout. <b>Positive</b> means higher activity for B, <i>negative</i> means higher activity for A. Delay 0 is the current input. Cluster IDs group similar absolute correlation profiles.</p></section>
+<section><div class="line"><h2>Does it oscillate?</h2><select id="drive" aria-label="Input condition"><option>Blank</option><option>Constant A</option><option>Constant B</option></select></div>
+<p id="rhythm"></p><canvas width="1000" height="292" id="traces"></canvas>
+<p>Last 256 ticks of one 2,048-tick trial. <b>Clock removed</b> and <i>clock present</i> share a vertical scale from −1 to +1. Percentages count clear spectral peaks across 12 starting states.</p></section>
+</div>
+<section><div class="line"><h2 id="edgeTitle"></h2><select id="direction" aria-label="Direction"><option>Outgoing</option><option>Incoming</option></select></div>
+<div id="links"></div><p>Choose a neuron to follow the connection. Ranked by root mean square (RMS) response after one symbol, excluding self. Signed means show direction in raw activation units per unit perturbation. These responses include indirect paths.</p></section>
+<p>All measurements are local to one network. IDs are zero-based. Freezing loss is the change in mean accuracy over depths 1–5, in percentage points, when this unit is held at its average. A unit can be important even when its strongest correlation is small.</p>
+</main>
+<script>
+const data=__DATA__, $=s=>document.getElementById(s), ids=Array.from({length:data[0].rate.length},(_,i)=>i);
+let d=data[0],u=26;
+const palette=['#63dfcc','#80c0ff','#bcadff','#ffb87c','#ff929b','#d3e891','#f3cf5a',...Array.from({length:26},(_,i)=>'hsl('+i*67+',60%,74%)')];
+const fmt=x=>(x>0?'+':'')+x.toFixed(3);
+function chart(id){
+ const ctx=$(id).getContext('2d');ctx.clearRect(0,0,1000,292);ctx.font='22px monospace';
+ ctx.fillStyle='#a9bdd2';ctx.strokeStyle='#344861';ctx.lineWidth=2;
+ for(let i=-1;i<=1;i++){let y=132-112*i;ctx.fillText(i,0,y+7);ctx.beginPath();ctx.moveTo(38,y);ctx.lineTo(990,y);ctx.stroke()}
+ return ctx
+}
+function draw(){
+ d=data[$('network').selectedIndex];
+ const s=$('sort').selectedIndex,c=$('color').selectedIndex,drive=$('drive').selectedIndex;
+ const list=ids.slice().sort((a,b)=>s===0?(d.cluster[a]<0?10:d.cluster[a])-(d.cluster[b]<0?10:d.cluster[b])||d.verified[b]-d.verified[a]:s===1?a-b:d.fixed[b]-d.fixed[a]);
+ const max=Math.max(...d.outgoing);
+ $('grid').innerHTML=list.map(i=>{
+ let n=c?d.cluster[i]:d.lag[i],bg=c===2?'hsl(173,55%,'+(22+53*d.outgoing[i]/max)+'%)':palette[n]||'#34445b';
+ return '<button class="'+(i===u?'sel':'')+'" title="Neuron '+i+'" onclick="pick('+i+')" style="background:'+bg+';color:'+((c<2&&n<0)||(c===2&&d.outgoing[i]/max<.35)?'white':'#10192a')+'">'+i+'</button>'
+ }).join('');
+ $('legend').innerHTML=c===2?'<small>Dark to light · increasing outgoing influence</small>':palette.slice(0,1+Math.max(...(c?d.cluster:d.lag))).map((p,i)=>'<small style="color:'+p+'">■ '+(c?'Cluster '+i:i?i+'-back':'Current')+'</small>').join('')+'<small>Gray · unassigned</small>';
+ $('stats').innerHTML='<b>Neuron '+u+'</b><span>Cluster '+(d.cluster[u]<0?'—':d.cluster[u])+'</span><span>Update rate '+d.rate[u].toFixed(3)+'</span><span>Freezing loss '+d.fixed[u].toFixed(2)+' pp</span>';
+ $('pref').textContent=d.lag[u]<0?'No delay met the replication criterion.':'Preferred delay '+d.lag[u]+' · discovery r '+fmt(d.strength[u])+' · replication r '+fmt(Math.sign(d.strength[u])*d.verified[u]);
+ let ctx=chart('bars');
+ d.profile[u].forEach((v,i)=>{ctx.fillStyle=v<0?'#ffa577':'#63dfcc';ctx.fillRect(42+i*28.5,132,23,-112*v);if(i%4===0){ctx.fillStyle='#a9bdd2';ctx.fillText(i,40+i*28.5,282)}});
+ $('rhythm').innerHTML='<b>Without pulse '+Math.round(d.periodic[drive][u]*100)+'%</b> &nbsp; <i>With pulse '+Math.round(d.periodic[drive+3][u]*100)+'%</i>';
+ ctx=chart('traces');
+ [3,0].forEach(k=>{ctx.strokeStyle=k?'#ffa577':'#63dfcc';ctx.lineWidth=3;ctx.beginPath();d.traces[drive+k].forEach((a,i)=>ctx.lineTo(40+3.7*i,132-112*a[u]));ctx.stroke()});
+ ctx.fillText('1,793',40,282);ctx.fillText('2,048',910,282);
+ const rev=$('direction').selectedIndex;
+ const at=(key,i)=>rev?d[key][i][u]:d[key][u][i];
+ $('edgeTitle').textContent=rev?'Strongest influences on neuron '+u:'Strongest responses to neuron '+u;
+ $('links').innerHTML=ids.filter(i=>i!==u).sort((a,b)=>at('rms',b)-at('rms',a)).slice(0,8).map(i=>'<button onclick="pick('+i+')">'+(rev?i+' → '+u:u+' → '+i)+'<span>RMS '+at('rms',i).toFixed(3)+' · '+fmt(at('signed',i))+'</span></button>').join('')
+}
+function pick(i){u=i;draw()}
+$('example').onclick=()=>{
+ let peak=-1,choice;
+ data.forEach((net,i)=>net.periodic.slice(0,3).forEach((p,k)=>p.forEach((v,j)=>{
+   if(v>peak){peak=v;choice=[i,k,j]}
+ })));
+ $('network').selectedIndex=choice[0];$('drive').selectedIndex=choice[1];pick(choice[2]);
+};
+document.querySelectorAll('select').forEach(el=>el.onchange=draw);draw();
+</script></html>

@@ -1,6 +1,18 @@
+# Training and compiled N-back drivers
 numpy
+numba
+llvmlite
+
+# Analysis and plotting
 matplotlib
-fastapi[standard]
-requests
-neat-python
 pandas
+
+# Gridworld server and NEAT trainer
+fastapi[standard]
+pydantic
+uvicorn
+requests
+neat-python==2.0.0
+
+# Optional for players.gridworld_players.runs.neural_player only
+# torch

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>N-back · Neural activity</title>
+<style>
+*{box-sizing:border-box}body{background:#0b121d;color:#ebf2f8;margin:0;font:15px system-ui;--soft:#a3b7cc;--cyan:#4ce0cf;--orange:#ffa270}main{max-width:1160px;margin:auto;padding:24px 3vw}header,.row,.controls,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px}
+h1{font-size:30px;letter-spacing:-1px;margin:4px 0 12px}h2{font-size:17px;margin:0}small,.label{font:12px ui-monospace,Consolas,monospace;letter-spacing:.5px;color:var(--soft)}p{color:var(--soft);line-height:1.5;font-size:14px}button,select{background:#202e43;border:1px solid #3a5068;border-radius:8px;padding:8px 11px;color:inherit;font:inherit;cursor:pointer}button:hover,select:hover{border-color:var(--cyan)}button:focus-visible{outline:2px solid white}#play{color:#082222;background:var(--cyan);font-weight:bold;width:86px}
+section,aside{background:#111d2d;border:1px solid #263952;border-radius:14px;padding:17px;margin:8px 0}
+.layout{display:grid;grid-template-columns:2fr 1fr;gap:14px}input{width:100%;accent-color:var(--cyan);margin:12px 0}.controls{justify-content:flex-start}.controls select{margin-left:auto}#symbols{display:flex;gap:4px;overflow:hidden;justify-content:flex-end;margin-top:12px}#symbols b{flex:1;text-align:center;background:#243248;padding:7px 0;border-radius:5px;color:#bfd1e1;min-width:20px}#symbols .now{background:#e5f4ff;color:#111d2d}#symbols .flipped{box-shadow:inset 0 0 0 2px #ffb763}
+#matrix{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:14px 0}
+#matrix button{aspect-ratio:1;border:0;padding:0;border-radius:5px;font:11px monospace;min-width:0}#matrix .chosen{outline:2px solid white;outline-offset:1px}
+.legend{font:12px monospace;color:var(--soft)}.scale{background:linear-gradient(90deg,var(--orange),#202c41,var(--cyan));height:7px;flex:1;border-radius:8px}
+#trace{width:100%;height:96px;margin:10px 0}strong{font-variant-numeric:tabular-nums}.stat{font:24px monospace;margin:8px 0;color:var(--cyan)}#outputs{display:grid;grid-template-columns:repeat(16,1fr);gap:5px;margin-top:10px}#outputs div{padding:5px 0;text-align:center;background:#213148;border-radius:6px;font:bold 15px monospace}#outputs small{display:block;margin-bottom:3px}#outputs .yes{color:#62e5c1;background:#143739}#outputs .no{color:#ffb396;background:#462b2d}#loss{font:23px monospace}#impact{width:100%;margin-top:6px}.mode{color:#ffd397}#outputs .idle{color:#8195a9}details{margin:14px 0;color:var(--soft)}summary{cursor:pointer}#outputs div span{font:12px monospace;display:block;margin-top:4px}
+@media(max-width:800px){.layout{display:block}#outputs{grid-template-columns:repeat(8,1fr)}#matrix{gap:3px}#matrix button{font-size:9px}section,aside{padding:10px}main{padding:12px}#symbols b{min-width:10px;font-size:12px}}
+</style>
+<main>
+<header><div><small>EVOMERGE &nbsp; / &nbsp; 32-DEPTH N-BACK &nbsp; / &nbsp; FINAL LEADERS</small><h1>Inside recurrent memory</h1></div><select aria-label="Network" id="model"></select></header>
+<section>
+<div class="row"><strong id="clock"></strong><small id="phase"></small></div>
+<div id="symbols"></div>
+<input id="seek" aria-label="Network tick" type="range" min="0" value="0">
+<div class="controls"><button id="play">Pause</button><button id="prev">− Tick</button><button id="next">+ Tick</button><button id="reset">Restart</button><button id="flip">Flip symbol 40</button>
+<select aria-label="Speed" id="speed"><option value="500">2 ticks/s</option><option value="167" selected>6 ticks/s</option><option value="50">20 ticks/s</option><option value="20">50 ticks/s</option></select></div>
+</section>
+<div class="layout">
+<section><div class="row"><h2><span id="width"></span> hidden neurons</h2><select id="order" aria-label="Sort neurons"><option value="id">Neuron ID</option><option value="rate">Fastest updates first</option><option value="loss">Largest loss first</option></select></div>
+<div id="matrix"></div><div class="legend"><span id="neg"></span><div class="scale"></div><span id="pos"></span></div><p id="note"></p>
+</section>
+<aside><div class="row"><h2 id="unit"></h2><small id="alpha"></small></div>
+<div class="stat" id="value"></div>
+<small id="tracelabel"></small><canvas id="trace" width="600" height="192"></canvas>
+<div class="row"><small>LOSS WHEN SILENCED</small><strong id="loss"></strong></div>
+<div class="row"><small>HELD AT MEAN</small><strong id="fixed"></strong></div><p>Average accuracy drop across depths 1–5, in percentage points. Measured on 12 separate streams.</p>
+<button id="impact">Inspect most sensitive neuron</button></aside>
+</div>
+<section><div class="row"><h2>32 memory outputs</h2><small id="score"></small></div><div id="outputs"></div>
+<p id="key"></p></section>
+<details><summary>How to read this replay</summary>
+<p>All three final leaders see the same 256-symbol test stream, starting from zero state. The input stays visible for every internal update. The new-symbol pulse is on for the first update only. Each output reads the state at the last update. Output 1 recalls the previous symbol, output 2 recalls two symbols back, and so on. Early outputs without enough history are blank.</p>
+<p>Color shows signed state after the update. A neuron near −1 can influence the network as strongly as one near +1. The grid is a list, so spatial neighbors have no special connectivity. Higher update rates replace more of the previous state per tick. The trace covers up to 120 ticks. Select a cell to follow that neuron.</p>
+<p>Flip mode changes only input 40 and replays the same remaining stream. The grid shows changed state minus original state. The paired outputs compare both runs. A persistent difference shows sensitivity to that input, even if the network can no longer recall it accurately. The silencing test is separate and holds just one hidden unit at zero throughout each stream. The mean test holds it at its average activation from this original replay instead. Both tests leave other neurons free to respond.</p>
+<p>Keyboard shortcuts use Space to play or pause and the arrow keys to step by one tick.</p></details>
+</main>
+<script>
+const {models,stream}=__DATA__;
+const $=id=>document.getElementById(id), symbol=x=>'AB'[x], fmt=x=>(x>0?'+':'')+x.toFixed(3);
+let m=models[0], t=0, unit=0, flip=false, playing=true, timer, order;
+const last=()=>stream.length*m.steps-1;
+const effect=i=>m.loss[i].slice(0,5).reduce((a,b)=>a+b,0)/5;
+const strongest=()=>m.loss.map((_,i)=>i).sort((a,b)=>effect(b)-effect(a))[0];
+$('model').innerHTML=models.map((v,i)=>'<option value="'+i+'">Seed '+v.seed+' · #'+v.pid+' · '+v.steps+' ticks</option>').join('');
+$('width').textContent=m.rates.length;
+const cells=Array.from({length:m.rates.length},(_,i)=>{
+ const b=document.createElement('button');b.textContent=i;b.onclick=()=>{unit=i;draw()};return b
+});
+function sort(){
+ order=cells.map((_,i)=>i);
+ if($('order').value==='rate')order.sort((a,b)=>m.rates[b]-m.rates[a]);
+ if($('order').value==='loss')order.sort((a,b)=>effect(b)-effect(a));
+ $('matrix').replaceChildren(...order.map(i=>cells[i]));
+}
+const outputs=Array.from({length:32},()=>$('outputs').appendChild(document.createElement('div')));
+function trace(states){
+ const c=$('trace').getContext('2d'), limit=flip?2:1;
+ c.clearRect(0,0,600,192);c.strokeStyle='#4a617b';c.lineWidth=2;
+ for(let y of [8,96,184]){c.beginPath();c.moveTo(0,y);c.lineTo(600,y);c.stroke()}
+ for(let i=Math.max(0,t-119);i<=t;i++){
+  let x=598-(t-i)*5;
+  if(i%m.steps===0){c.fillStyle='#293c51';c.fillRect(x,8,1,176)}
+  if(i===Math.max(0,t-119))c.beginPath();
+  c.lineTo(x,96-88*states[i][unit]/limit)
+ }
+ c.lineWidth=4;c.strokeStyle='#bad6ff';c.stroke();
+}
+function draw(){
+ const s=Math.floor(t/m.steps), k=t%m.steps, states=flip?m.delta:m.states;
+ const read=k===m.steps-1?s:s-1;
+ $('seek').max=last();$('seek').value=t;
+ $('clock').textContent='Symbol '+(s+1)+' / 256   ·   Update '+(k+1)+' / '+m.steps+'   ·   Tick '+(t+1);
+ $('phase').textContent=k===0?'NEW INPUT':k===m.steps-1?'OUTPUT SAMPLED':'INTERNAL UPDATE';
+ $('symbols').innerHTML=stream.slice(Math.max(0,s-15),s+1).map((a,i,v)=>{
+  let change=flip&&s-v.length+1+i===39;
+  return '<b class="'+(i===v.length-1?'now ':'')+(change?'flipped':'')+'">'+(change?symbol(a)+'→'+symbol(1-a):symbol(a))+'</b>'
+ }).join('');
+ $('flip').textContent=flip?'Return to activity':'Flip symbol 40';
+ $('flip').className=flip?'mode':'';
+ $('neg').textContent=flip?'−2 change':'−1 state';$('pos').textContent=flip?'+2 change':'+1 state';
+ $('note').textContent=flip?'Difference after flipping symbol 40. Dark cells changed little. Brightness uses a square-root scale.':'Orange is negative, teal is positive. Dark cells are near zero. Select any neuron to inspect it.';
+ cells.forEach((b,i)=>{
+  let z=states[t][i], f=flip?Math.sqrt(Math.abs(z)/2):Math.abs(z), high=z<0?[255,162,112]:[76,224,207];
+  b.style.backgroundColor='rgb('+[32,44,65].map((q,j)=>Math.round(q+(high[j]-q)*f)).join(',')+')';
+  b.style.color=f>.47?'#081520':'#d5e0ef';b.className=i===unit?'chosen':'';
+  b.title='Neuron '+i+' · '+fmt(z)
+ });
+ $('unit').textContent='Neuron '+unit;$('alpha').textContent='α '+m.rates[unit].toFixed(3);
+ $('value').textContent=(flip?'Δ ':'State ')+fmt(states[t][unit]);
+ $('tracelabel').textContent=(flip?'CHANGE':'ACTIVATION')+' · LAST '+Math.min(120,t+1)+' TICKS';
+ trace(states);$('fixed').textContent=m.fixed[unit].toFixed(2)+' pp';$('loss').textContent=effect(unit).toFixed(2)+' pp';
+ let correct=0;
+ outputs.forEach((el,i)=>{
+  const j=read-1-i, active=j>=0;
+  const a=active?m.predictions[read][0][i]:null,b=active?m.predictions[read][1][i]:null;
+  const target=stream[j], good=active&&a===target;
+  if(good)correct++;
+  el.className=!active?'idle':(flip?a===b:good)?'yes':'no';
+  el.innerHTML='<small>'+(i+1)+'</small>'+(active?symbol(a):'–')+'<span>'+(active?(flip?symbol(b):symbol(target)):'–')+'</span>';
+ });
+ $('score').textContent=read<0?'WAITING FOR FIRST READOUT':'SYMBOL '+(read+1)+(flip?' · PAIRED OUTPUTS':' · '+correct+' / '+Math.min(32,read)+' CORRECT');
+ $('key').textContent=flip?'Each column shows the original answer above the changed run’s answer. Orange marks a changed prediction.':'Each column shows the prediction above its target. Orange marks an error. Outputs hold until the last update of each symbol.';
+ $('play').textContent=playing?'Pause':t===last()?'Replay':'Play';
+}
+function schedule(){
+ clearTimeout(timer);draw();
+ if(playing)timer=setTimeout(()=>{t++;if(t>=last()){t=last();playing=false}schedule()},+$('speed').value)
+}
+function pauseAt(v){playing=false;t=Math.max(0,Math.min(last(),v));schedule()}
+$('play').onclick=()=>{if(t===last())t=0;playing=!playing;schedule()};
+$('prev').onclick=()=>pauseAt(t-1);$('next').onclick=()=>pauseAt(t+1);
+$('seek').oninput=e=>pauseAt(+e.target.value);
+$('reset').onclick=()=>{t=0;flip=false;playing=true;schedule()};
+$('speed').onchange=schedule;
+$('flip').onclick=()=>{flip=!flip;if(flip){t=39*m.steps-1;playing=true}schedule()};
+$('order').onchange=()=>{sort();draw()};
+$('model').onchange=e=>{let s=Math.floor(t/m.steps);m=models[+e.target.value];t=s*m.steps;unit=strongest();sort();schedule()};
+$('impact').onclick=()=>{unit=strongest();draw()};
+document.onkeydown=e=>{
+ if(['SELECT','INPUT','BUTTON'].includes(e.target.tagName))return;
+ if([' ','ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();if(e.key===' ')$('play').click();else pauseAt(t+(e.key==='ArrowLeft'?-1:1))}
+};
+unit=strongest();sort();schedule();
+</script></html>

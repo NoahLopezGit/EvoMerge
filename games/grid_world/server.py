@@ -3,8 +3,8 @@ import uvicorn
 import time
 from uuid import uuid4
 
-from Games.GridWorld.world import World
-from Games.GridWorld.schemas import SignUpRequest, Action
+from games.grid_world.world import World
+from games.grid_world.schemas import SignUpRequest, Action
 
 from threading import Thread
 from threading import Lock

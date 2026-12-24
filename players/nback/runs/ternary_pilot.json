@@ -1,0 +1,15 @@
+{
+ "seeds":[41,42,43],
+ "defaults":{"generations":200,"population":25,"parents":5,"workers":2},
+ "arms":{"strict":{},"accumulating":{},"int8":{},
+  "dense_strict":{"mode":"strict","fully_connected":true},
+  "dense_accum":{"mode":"accumulating","fully_connected":true},
+  "short_memory":{"mode":"accumulating","dynamics":{"limit":7,"decay_start":[3,6]}},
+  "half_edits":{"mode":"strict","mutation":{"recurrent":2,"output":5}},
+  "double_edits":{"mode":"strict","mutation":{"recurrent":8,"output":20}},
+  "one_tick_int8":{"mode":"int8","max_steps":1},
+  "one_tick_strict":{"mode":"strict","max_steps":1},
+  "one_tick_accum":{"mode":"accumulating","max_steps":1}
+ }
+}
+

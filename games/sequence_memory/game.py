@@ -64,14 +64,49 @@ def play_trial(driver, player_id, sequence, config):
     return False
 
 
+def _score_batch(driver, player_id, sequences, frames):
+    """Score binary network outputs, ignoring frames after each trial ends."""
+    pending = [None] * len(sequences)
+    positions = [0] * len(sequences)
+    remaining = len(sequences)
+    passed = 0
+    for actions, last_state in frames:
+        for i, action in enumerate(actions):
+            if positions[i] < 0:
+                continue
+            count = sum(action)
+            if count == 1 and pending[i] is None:
+                pending[i] = action.index(True)
+            elif count == 0 and pending[i] is not None:
+                if pending[i] == sequences[i][positions[i]]:
+                    positions[i] += 1
+                    pending[i] = None
+                    if positions[i] < len(sequences[i]):
+                        continue
+                    passed += 1
+                if i == len(sequences) - 1:
+                    driver.save_trial_state(player_id, last_state)
+                positions[i] = -1
+                remaining -= 1
+                if not remaining:
+                    return passed
+    if positions[-1] >= 0:
+        driver.save_trial_state(player_id, last_state)
+    return passed
+
+
 def evaluate_player(driver, player_id, config, rng):
     level = 1
     total_passes = total_failures = 0
+    batch = getattr(driver, "supports_batch", False)
     while True:
-        passed = 0
-        for _ in range(config.trials):
-            sequence = [rng.randrange(config.indicators) for _ in range(level)]
-            passed += play_trial(driver, player_id, sequence, config)
+        sequences = [[rng.randrange(config.indicators) for _ in range(level)]
+                     for _ in range(config.trials)]
+        if not batch:
+            passed = sum(play_trial(driver, player_id, seq, config) for seq in sequences)
+        else:
+            frames = driver.batch_frames(player_id, sequences, config.timeout_factor * level)
+            passed = _score_batch(driver, player_id, sequences, frames)
         failed = config.trials - passed
         total_passes += passed
         total_failures += failed
@@ -101,13 +136,14 @@ def run_generations(driver, config, generations, seed=None, on_generation=None):
                 on_generation(generation + 1, ranked[:])
             if generation + 1 < generations:
                 parents = [pid for pid, _ in ranked[:config.parents]]
-                for index in range(config.population):
+                # Keep survivors in birth order for tie-breaking.
+                for pid, performance in ranked[config.parents:]:
+                    driver.on_death(pid, performance)
+                    active.remove(pid)
+                for index in range(config.population - len(parents)):
                     driver.on_birth(next_id, parents[index % len(parents)])
                     active.append(next_id)
                     next_id += 1
-                for pid, performance in results:
-                    driver.on_death(pid, performance)
-                    active.remove(pid)
     finally:
         performances = dict(history[-1]) if history else {}
         for pid in active:

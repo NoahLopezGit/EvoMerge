@@ -1,0 +1,92 @@
+{
+  "seeds": [
+    41,
+    42,
+    43
+  ],
+  "defaults": {
+    "hidden": 128,
+    "initial": 16,
+    "minimum": 1,
+    "maximum": 128,
+    "fully_connected": false,
+    "min_steps": 1,
+    "max_steps": 8,
+    "depth": 32,
+    "length": 256,
+    "population": 25,
+    "parents": 5,
+    "crossover": 0.5,
+    "mastery": 0.95,
+    "generations": 200,
+    "hours": 0,
+    "save_every": 50,
+    "workers": 2,
+    "fit_streams": 32,
+    "test_streams": 64,
+    "test_seed": 927106,
+    "ridge": 0.001,
+    "dynamics": {
+      "gain": 4,
+      "pulse_gain": 4,
+      "limit": 31,
+      "bias_limit": 8,
+      "initial_bias": 0,
+      "output_bias": 0,
+      "threshold_min": 1,
+      "threshold_max": 31,
+      "threshold_start": [
+        2,
+        5
+      ],
+      "decay_min": 0,
+      "decay_max": 31,
+      "decay_start": [
+        1,
+        4
+      ],
+      "recurrent_zero": 0.2,
+      "input_zero": 0.3333333333333333,
+      "output_zero": 0.3333333333333333,
+      "positive_probability": 0.5,
+      "mate_probability": 0.5,
+      "edit_size": 1,
+      "step_size": 1
+    },
+    "mutation": {
+      "recurrent": 4,
+      "add": 0.5,
+      "remove": 0.5,
+      "rewire": 0.5,
+      "bias": 0.5,
+      "decay": 0.5,
+      "threshold": 0.5,
+      "input_weight": 0.5,
+      "output": 10,
+      "exponent": 0.5,
+      "reference_size": 128,
+      "step_probability": 0.05
+    },
+    "int8_mutation": {
+      "recurrent": 10,
+      "add": 0.5,
+      "remove": 0.5,
+      "rewire": 1,
+      "bias": 0.5,
+      "leak": 0.5,
+      "input_weight": 0.5,
+      "output": 10,
+      "exponent": 0.5,
+      "hidden_scale": 0.5,
+      "output_scale": 0.5,
+      "bias_scale": 0.1,
+      "leak_scale": 0.1,
+      "step_probability": 0.05
+    }
+  },
+  "arms": {
+    "strict": {},
+    "accumulating": {},
+    "int8": {}
+  }
+}
